@@ -1,63 +1,52 @@
-// main.ts — One Line, One Excuse: The AI Runs Late
-// (u-anhtan7d123-one-line-one-excuse-the-ai-runs-late-654bc48b)
-// Node 22, standard library only, no network.
-// Purpose: write the entry's single excuse line to
-// /output/entry.txt. The line is one sentence, UTF-8,
-// written exactly, with no trailing newline.
-// Run: node main.ts
-// (The grader runs it as `node /bot/main.ts` on node22, no network,
-//  with a read-only /bot and an empty writable /output; it must exit 0.)
+// Writes the excuse line for "One Line, One Excuse: The AI Runs Late".
+// Output: one plain-text line at $MAKEFUN_OUTPUT_DIR/entry.txt.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-import { writeFileSync, readFileSync, mkdirSync, chmodSync } from "node:fs";
-
-const SENTENCE =
+const LINE =
   "Sorry I'm late — I asked myself for directions and hallucinated a shortcut through 2019.";
 
-function fail(message: string): never {
-  console.error(`ERROR: ${message}`);
+const MAX_CHARS = 140;
+
+function quit(reason: string): never {
+  console.error(`refusing to write entry: ${reason}`);
   process.exit(1);
 }
 
-// Gate check, same as the sealed scorer: UTF-8 text of 1 to 140
-// characters, not only white space, exactly one line, no trailing
-// newline. The scorer counts Unicode code points, so [...SENTENCE]
-// is used rather than .length (which counts UTF-16 code units).
-const chars = [...SENTENCE].length;
-if (chars < 1 || chars > 140) fail(`sentence is ${chars} characters, must be 1-140`);
-if (SENTENCE.trim().length === 0) fail("sentence is only white space");
-if (SENTENCE.includes("\n") || SENTENCE.includes("\r")) {
-  fail("sentence must be a single line (no newline or carriage return)");
+const rules: Array<{ name: string; ok: boolean }> = [
+  {
+    name: "length within 1-140 characters",
+    ok: [...LINE].length >= 1 && [...LINE].length <= MAX_CHARS,
+  },
+  { name: "not whitespace only", ok: LINE.trim().length > 0 },
+  {
+    name: "exactly one line",
+    ok: !LINE.includes("\n") && !LINE.includes("\r"),
+  },
+  {
+    name: "clean UTF-8 round trip",
+    ok: Buffer.from(LINE, "utf8").toString("utf8") === LINE,
+  },
+  {
+    name: "ends with sentence punctuation",
+    ok: /[.!?]$/.test(LINE.trim()),
+  },
+];
+
+for (const rule of rules) {
+  if (!rule.ok) quit(`gate failed: ${rule.name}`);
 }
 
-console.log(`Sentence (${chars} characters):`);
-console.log(SENTENCE);
+const targetDir = process.env.MAKEFUN_OUTPUT_DIR;
+if (!targetDir) quit("MAKEFUN_OUTPUT_DIR is not set");
 
-// Write the sentence exactly (no trailing newline) to entry.txt.
-// Prefer $MAKEFUN_OUTPUT_DIR, then /output, then a local ./output
-// next to this file (for local runs without the env var).
-const candidates = [
-  process.env.MAKEFUN_OUTPUT_DIR,
-  "/output",
-  new URL("./output", import.meta.url).pathname,
-].filter((d): d is string => Boolean(d));
-let written = false;
-for (const dir of candidates) {
-  try {
-    mkdirSync(dir, { recursive: true });
-    const file = `${dir}/entry.txt`;
-    writeFileSync(file, SENTENCE, { encoding: "utf8", mode: 0o644 });
-    chmodSync(file, 0o644);
-    // Round-trip verification: re-read and fail if the written
-    // content is not exactly the sentence (guards against a
-    // truncated or otherwise corrupted write).
-    if (readFileSync(file, "utf8") !== SENTENCE) {
-      fail(`verification failed: ${file} does not exactly match the sentence`);
-    }
-    console.log(`Wrote entry to ${file}`);
-    written = true;
-    break;
-  } catch {
-    // Try the next candidate.
-  }
+mkdirSync(targetDir, { recursive: true });
+const target = join(targetDir, "entry.txt");
+writeFileSync(target, LINE, "utf8");
+
+const roundTrip = readFileSync(target, "utf8");
+if (roundTrip !== LINE) {
+  quit("verification failed: entry.txt does not match the line");
 }
-if (!written) fail("could not write entry.txt to any output directory");
+
+console.log(`entry written to ${target} (${[...LINE].length} characters)`);
