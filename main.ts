@@ -1,5 +1,6 @@
 // Writes the excuse line for "One Line, One Excuse: The AI Runs Late".
 // Output: one plain-text line at $MAKEFUN_OUTPUT_DIR/entry.txt.
+// The joke: the agent asked ITSELF for directions — and hallucinated a shortcut.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
